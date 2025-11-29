@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MERCIL MYAPP | ประมูลอสังหาริมทรัพย์</title>
+
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""/>
+    
+    <link rel="stylesheet" href="style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;700&display=swap" rel="stylesheet">
+    </head>
+<body>
+
+    <header class="main-header">
+        <div class="logo">MERCIL</div>
+        
+        <nav class="asset-filter-nav">
+            <a href="#" class="nav-link active" data-asset-type="all">ทั้งหมด</a>
+            <a href="#" class="nav-link" data-asset-type="3">ห้องชุดพักอาศัย</a>
+            <a href="#" class="nav-link" data-asset-type="4">บ้านเดี่ยว</a>
+            <a href="#" class="nav-link" data-asset-type="15">บ้านแฝด</a>
+            <a href="#" class="nav-link" data-asset-type="1">ทาวน์เฮ้าส์</a>
+            <a href="#" class="nav-link" data-asset-type="5">อาคารพาณิชย์</a>
+            </nav>
+        
+        <div class="user-actions">
+            <a href="#" class="action-btn live-icon">🚩 Live Auction</a>
+            <button class="action-btn login-btn">เข้าร่วม / ลงทะเบียน</button>
+        </div>
+    </header>
+
+    <div id="auth-modal" class="modal">
+    <div class="modal-content">
+        <span class="close-btn">&times;</span> 
+        
+        <div class="auth-tabs">
+            <button id="tab-login" class="auth-tab active">เข้าสู่ระบบ</button>
+            <button id="tab-register" class="auth-tab">ลงทะเบียน</button>
+        </div>
+
+        <div id="login-form" class="auth-form active">
+            <h2>เข้าสู่ระบบ</h2>
+            <form>
+        
+
+                <div class="form-group">
+                    <label for="login-email">อีเมล</label>
+                    <input type="email" id="login-email" required>
+                </div>
+                <div class="form-group">
+                    <label for="login-password">รหัสผ่าน</label>
+                    <input type="password" id="login-password" required>
+                </div>
+                <button type="submit" class="auth-submit-btn">เข้าสู่ระบบ</button>
+                <p class="forgot-password">ลืมรหัสผ่าน?</p>
+            </form>
+        </div>
+
+        <div id="register-form" class="auth-form">
+            <h2>ลงทะเบียน</h2>
+            <form>
+                <div class="form-group">
+                    <label for="reg-name">ชื่อ-นามสกุล</label>
+                    <input type="text" id="reg-name" required>
+                </div>
+                <div class="form-group">
+                    <label for="reg-id-card">เลขที่บัตรประชาชน</label>
+                    <input type="text" id="reg-id-card" maxlength="13" placeholder="ตัวอย่าง 1234567890123">
+                </div>
+                <div class="form-group">
+                    <label for="reg-dob">วันเกิด</label>
+                    <input type="date" id="reg-dob">
+                </div>
+                <div class="form-group">
+                    <label for="reg-tel-main">โทรศัพท์มือถือ (เบอร์หลัก) *</label>
+                    <input type="tel" id="reg-tel-main" required placeholder="ตัวอย่าง 08xxxxxxxx">
+                </div>
+                <div class="form-group">
+                    <label for="reg-tel-confirm">ยืนยันโทรศัพท์มือถือ (เบอร์หลัก) *</label>
+                    <input type="tel" id="reg-tel-confirm" required placeholder="ยืนยันเบอร์หลักอีกครั้ง">
+                </div>
+                <div class="form-group">
+                    <label for="reg-tel-secondary">โทรศัพท์มือถือ (เบอร์สำรอง)</label>
+                    <input type="tel" id="reg-tel-secondary" placeholder="หากมี">
+                </div>
+                
+                <div class="form-group">
+                    <label for="reg-line-id">Line ID</label>
+                    <input type="text" id="reg-line-id" placeholder="@lineid / lineid">
+                </div>
+
+                <div class="form-group">
+                    <label for="reg-email">อีเมล</label>
+                    <input type="email" id="reg-email" required>
+                </div>
+                <div class="form-group">
+                    <label for="reg-email-confirm">ยืนยันอีเมล *</label>
+                    <input type="email" id="reg-email-confirm" required>
+                </div>
+                <div class="form-group">
+                    <label for="reg-password">รหัสผ่าน</label>
+                    <input type="password" id="reg-password" required>
+                </div>
+                <div class="form-group">
+                    <label for="reg-confirm-password">ยืนยันรหัสผ่าน</label>
+                    <input type="password" id="reg-confirm-password" required>
+                </div>
+                <button type="submit" class="auth-submit-btn">ลงทะเบียน</button>
+            </form>
+        </div>
+
+    </div>
+</div>
+    <main class="content-container">
+        <h1>ทรัพย์สินทั้งหมดที่กำลังเปิดประมูล</h1>
+
+        <div class="asset-grid-wrapper">
+            <div id="asset-card-container">
+                </div>
+        </div>
+
+        <section class="map-view-toggle" style="margin-top: 50px;">
+            <h2>แสดงผลแบบแผนที่ (Map View)</h2>
+            <div id="map" style="height: 500px; width: 100%; border-radius: 8px;">
+                </div>
+        </section>
+    </main>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-2Pmvv0kuTBOz1pG4zFp3gLzmgh4iI5Lp7lT8W/Jq9rM="
+    crossorigin=""></script>
+
+    <script src="app.js"></script> 
+    <script src="detail.html"></script> 
+    <script src="detail.js"></script> 
+
+    <div class="bottom-nav-bar">
+        <a href="index.html" class="nav-item active">
+            <span class="icon">🏠</span>
+            <span class="label">หน้าหลัก</span>
+        </a>
+        <a href="#" class="nav-item">
+            <span class="icon">🔍</span>
+            <span class="label">ค้นหา</span>
+        </a>
+        <a href="chat.html" class="nav-item">
+            <span class="icon">💬</span>
+            <span class="label">ตอบแชท</span>
+        </a>
+    </div>
+</body>
+</html>
