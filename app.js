@@ -1,3 +1,5 @@
+
+
 // ข้อมูลประเภททรัพย์สิน (Asset Types) ดึงมาจากส่วนท้ายของไฟล์ Website.docx
 const assetTypes = [
     { id: 1, name_th: "ทาวน์เฮ้าส์" },
@@ -74,6 +76,7 @@ const formatPrice = (price) => {
         maximumFractionDigits: 0 
     }).format(price);
 };
+window.formatPrice = formatPrice;
 
 // ฟังก์ชันช่วยเหลือในการค้นหาชื่อประเภททรัพย์สิน
 const getAssetTypeById = (id) => {
@@ -226,6 +229,196 @@ document.addEventListener('DOMContentLoaded', () => {
             renderAssetCards(filteredList);
         });
     });
+
+    // ในไฟล์ app.js
+
+// ----------------------------------------------------
+// ฟังก์ชันค้นหาแบบง่าย (ใช้เป็น Fallback)
+// ----------------------------------------------------
+function simpleTextSearch(searchTerm) {
+    // ต้องให้แน่ใจว่า properties ถูกประกาศใน global scope หรือเข้าถึงได้
+    if (!searchTerm) return properties;
+    searchTerm = searchTerm.toLowerCase().trim();
+    return properties.filter(p => 
+        (p.name_th && p.name_th.toLowerCase().includes(searchTerm)) || 
+        (p.asset_code && p.asset_code.toLowerCase().includes(searchTerm))
+    );
+}
+window.simpleTextSearch = simpleTextSearch; // ทำให้เรียกจาก search.html ได้
+
+
+// ----------------------------------------------------
+// ฟังก์ชันช่วยแยก Filter จากข้อความ (Basic NLP)
+// ----------------------------------------------------
+function parseQueryForFilters(query) {
+    const filters = {
+        query: query,
+        price_max: undefined,
+        radius_km: undefined,
+        location_keyword: undefined,
+    };
+
+    let remainingQuery = query;
+
+    // 1. ตรวจสอบ ราคา (Price): หาคำว่า 'under X' หรือ 'ต่ำกว่า X'
+    const priceMatch = query.match(/(under|ต่ำกว่า|ไม่เกิน)\s*([\d\.]+[MK]{0,1})\s*บาท?/i);
+    if (priceMatch) {
+        const rawPrice = priceMatch[2];
+        let priceValue = parseFloat(rawPrice);
+        if (rawPrice.toUpperCase().includes('M')) {
+            priceValue *= 1000000;
+        } else if (rawPrice.toUpperCase().includes('K')) {
+            priceValue *= 1000;
+        }
+        filters.price_max = priceValue;
+        
+        // ลบส่วนราคาออกจาก query
+        remainingQuery = remainingQuery.replace(priceMatch[0], '').trim();
+    }
     
-    // (หมายเหตุ: หากคุณต้องการให้ส่วนแผนที่ทำงาน คุณต้องเพิ่มโค้ด Leaflet Map Initialization และ Marker/Filtering ที่คุณสร้างไว้ในคำตอบแรก ๆ เข้ามาในไฟล์นี้ด้วย)
+    // 2. ตรวจสอบ รัศมี (Radius) และ ตำแหน่ง (Location): หาคำว่า 'within X km of Y'
+    const radiusLocationMatch = remainingQuery.match(/(within|รัศมี|ในระยะ)\s*(\d+)\s*km\s*(of|จาก)\s*(.+)/i);
+    if (radiusLocationMatch) {
+        filters.radius_km = parseFloat(radiusLocationMatch[2]);
+        filters.location_keyword = radiusLocationMatch[4].trim();
+        
+        // ลบส่วนรัศมีออกจาก query
+        remainingQuery = remainingQuery.replace(radiusLocationMatch[0], '').trim();
+    }
+    
+    // อัปเดต query ที่เหลือหลังจากดึง filter ออก
+    filters.query = remainingQuery;
+    
+    // **หมายเหตุ:** ในการใช้งานจริง ต้องมี API Geocoding (เช่น Google Maps API) 
+    // เพื่อแปลง location_keyword ("Bang Na") ให้เป็น (lat, lng) ก่อนส่งไป Backend
+    // สำหรับตอนนี้เราจะส่ง location_keyword ไปให้ Backend จัดการ (ถ้า Backend รองรับ) หรือใช้ค่าคงที่
+
+    return filters;
+}
+window.parseQueryForFilters = parseQueryForFilters; // ทำให้เรียกจาก search.html ได้
+
+
+// ----------------------------------------------------
+// [ใหม่] ฟังก์ชัน Hybrid Search API
+// ----------------------------------------------------
+const API_ENDPOINT = 'http://localhost:8000/api/v1/search/hybrid'; 
+
+async function hybridSearchAPI(query) {
+    if (!query) return simpleTextSearch('');
+
+    //  แยก Filter ออกจาก Query**
+    const parsedFilters = parseQueryForFilters(query);
+    const effectiveQuery = parsedFilters.query; // คำค้นหาที่ถูกตัด Filter ออกไปแล้ว
+
+    const requestBody = {
+        query: query.trim(),
+        k_semantic: 15, // จำนวนผลลัพธ์จาก Semantic Search
+        k_keyword: 5,   // จำนวนผลลัพธ์จาก Keyword Search
+        // สามารถเพิ่ม filter อื่นๆ ได้ที่นี่เมื่อมี UI รองรับ
+        // **เพิ่ม Filters ที่ดึงออกมา**
+        price_max: parsedFilters.price_max,
+        radius_km: parsedFilters.radius_km,
+        
+        // ถ้า Backend รองรับการค้นหาพิกัดจาก Keyword (เช่น Bang Na) 
+        // ให้ส่ง location_keyword ไปด้วย
+        location_keyword: parsedFilters.location_keyword, 
+        
+        // หากต้องการ Geo-filtering ที่แม่นยำ ต้องส่ง lat/lng ไป:
+        // location_latitude: 13.6677, // ตัวอย่างพิกัดของ Bang Na
+        // location_longitude: 100.6128,
+    };
+
+    try {
+        const response = await fetch(API_ENDPOINT, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(requestBody)
+        });
+
+        if (!response.ok) {
+            console.error(`API Error: ${response.status} ${response.statusText}. Falling back to simple search.`);
+            return simpleTextSearch(query);
+        }
+
+        const data = await response.json();
+        const results = data.results || []; 
+        
+        // Backend คืนผลลัพธ์ที่เรียงตามความเกี่ยวข้องมาแล้ว (มี asset_code)
+        const rankedAssetCodes = results.map(item => item.asset_code).filter(Boolean);
+            
+        // กรองและจัดเรียงข้อมูลทรัพย์สินท้องถิ่น (properties ที่โหลดใน app.js)
+        const filteredAndRankedList = rankedAssetCodes
+            .map(code => properties.find(p => p.asset_code === code))
+            .filter(p => p !== undefined);
+            
+        return filteredAndRankedList;
+
+    } catch (error) {
+        console.error('Network or Fetch Error, Falling back to simple search:', error);
+        return simpleTextSearch(query);
+    }// ----------------------------------------------------
+// [ใหม่] ฟังก์ชัน Hybrid Search API (เชื่อมต่อ Backend)
+// ----------------------------------------------------
+const API_ENDPOINT = 'http://localhost:8000/api/v1/search/hybrid'; 
+
+async function hybridSearchAPI(query) {
+    if (!query) return simpleTextSearch(''); // ใช้ Fallback ถ้า Query ว่าง
+
+    const parsedFilters = parseQueryForFilters(query);
+    const effectiveQuery = parsedFilters.query; // คำค้นหาที่ถูกตัด Filter ออกไปแล้ว
+
+    const requestBody = {
+        // ส่วนของ Query ที่เป็นข้อความพรรณนา ("บ้านใกล้สีแยกไฟแดง")
+        query: effectiveQuery, 
+        k_semantic: 15,
+        k_keyword: 5,
+        
+        // ส่วนของ Filters ที่ดึงออกมา (Geo-spatial และ Metadata)
+        price_max: parsedFilters.price_max,
+        radius_km: parsedFilters.radius_km,
+        location_keyword: parsedFilters.location_keyword, 
+        
+        // ถ้าต้องการ Geo-filtering ที่แม่นยำต้องใส่ lat/lng ด้วย
+        // location_latitude: undefined, 
+        // location_longitude: undefined, 
+    };
+
+    try {
+        const response = await fetch(API_ENDPOINT, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(requestBody)
+        });
+
+        if (!response.ok) {
+            console.error(`API Error: ${response.status} ${response.statusText}. Falling back to simple search.`);
+            // Zero Result Alternative/Fallback
+            return simpleTextSearch(query); 
+        }
+
+        const data = await response.json();
+        const results = data.results || []; 
+        
+        // Backend คืนผลลัพธ์ที่เรียงตามความเกี่ยวข้องมาแล้ว (มี asset_code)
+        const rankedAssetCodes = results.map(item => item.asset_code).filter(Boolean);
+            
+        // กรองและจัดเรียงข้อมูลทรัพย์สินท้องถิ่นตามลำดับที่ได้จาก API
+        const filteredAndRankedList = rankedAssetCodes
+            .map(code => properties.find(p => p.asset_code === code))
+            .filter(p => p !== undefined);
+            
+        return filteredAndRankedList;
+
+    } catch (error) {
+        console.error('Network or Fetch Error, Falling back to simple search:', error);
+        return simpleTextSearch(query);
+    }
+}
+}
+window.hybridSearchAPI = hybridSearchAPI; // ทำให้เรียกจาก search.html ได้
+    
 });
